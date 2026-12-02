@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Змейка — Telegram Mini App</title>
+  <!-- Официальный скрипт Telegram Web App -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    /* CSS-переменные с привязкой к теме Telegram и тёмной темой по умолчанию */
+    :root {
+      --bg-color: var(--tg-theme-bg-color, #0f172a);
+      --secondary-bg: var(--tg-theme-secondary-bg-color, #1e293b);
+      --text-color: var(--tg-theme-text-color, #f8fafc);
+      --hint-color: var(--tg-theme-hint-color, #94a3b8);
+      --btn-color: var(--tg-theme-button-color, #38bdf8);
+      --btn-text: var(--tg-theme-button-text-color, #0f172a);
+
+      --accent-green: #22c55e;
+      --accent-green-dark: #16a34a;
+      --accent-red: #f43f5e;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --shadow-soft: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* Основной контейнер приложения */
+    .app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 460px;
+      height: 100dvh;
+      margin: 0 auto;
+      padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+      gap: 10px;
+    }
+
+    /* Верхняя шапка */
+    .header {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .title-group {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .app-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .greeting {
+      font-size: 0.78rem;
+      color: var(--hint-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--secondary-bg);
+      color: var(--text-color);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn:disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    /* Панель счёта и рекорда */
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .score-card {
+      background: var(--secondary-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .score-label {
+      font-size: 0.78rem;
+      color: var(--hint-color);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .score-value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-color);
+    }
+
+    /* Контейнер игрового поля */
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      background: var(--secondary-bg);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-soft);
+      touch-action: none; /* Отключаем прокрутку и зум на игровом поле */
+    }
+
+    /* Оверлеи (Старт / Пауза / Конец игры) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: var(--radius-lg);
+      z-index: 10;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 300px;
+      background: var(--secondary-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 18px;
+      text-align: center;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-title {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .modal-subtitle {
+      font-size: 0.88rem;
+      color: var(--hint-color);
+      line-height: 1.4;
+    }
+
+    .final-stats {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      padding: 10px;
+      background: rgba(0, 0, 0, 0.18);
+      border-radius: var(--radius-md);
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-item span:first-child {
+      font-size: 0.72rem;
+      color: var(--hint-color);
+      text-transform: uppercase;
+    }
+
+    .stat-item span:last-child {
+      font-size: 1.25rem;
+      font-weight: 800;
+    }
+
+    .new-record-badge {
+      display: inline-block;
+      margin: 0 auto;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      color: #4ade80;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .new-record-badge.hidden {
+      display: none;
+    }
+
+    /* Выбор скорости */
+    .speed-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .speed-label {
+      font-size: 0.78rem;
+      color: var(--hint-color);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .speed-selector {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 4px;
+      border-radius: var(--radius-md);
+    }
+
+    .speed-btn {
+      border: none;
+      background: transparent;
+      color: var(--hint-color);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 8px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .speed-btn.active {
+      background: var(--btn-color);
+      color: var(--btn-text);
+    }
+
+    /* Основная кнопка */
+    .primary-btn {
+      width: 100%;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--btn-color);
+      color: var(--btn-text);
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 12px 16px;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+
+    .secondary-btn {
+      width: 100%;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-color);
+      font-size: 0.92rem;
+      font-weight: 600;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .secondary-btn:active {
+      transform: scale(0.97);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    /* Сенсорная крестовина (D-pad) */
+    .controls {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 62px);
+      grid-template-rows: repeat(2, 52px);
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .dpad-btn {
+      width: 62px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      background: var(--secondary-bg);
+      color: var(--text-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+      transition: transform 0.08s ease, background-color 0.1s ease;
+      touch-action: manipulation;
+    }
+
+    .dpad-btn:active,
+    .dpad-btn.pressed {
+      transform: scale(0.92);
+      background: var(--btn-color);
+      color: var(--btn-text);
+    }
+
+    .dpad-btn svg {
+      width: 24px;
+      height: 24px;
+      stroke: currentColor;
+      stroke-width: 2.6;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dpad-up { grid-column: 2; grid-row: 1; }
+    .dpad-left { grid-column: 1; grid-row: 2; }
+    .dpad-down { grid-column: 2; grid-row: 2; }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+
+    .controls-hint {
+      font-size: 0.72rem;
+      color: var(--hint-color);
+      text-align: center;
+    }
+
+    /* Адаптация для очень компактных экранов */
+    @media (max-height: 640px) {
+      .app {
+        gap: 6px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+      }
+      .dpad {
+        grid-template-columns: repeat(3, 56px);
+        grid-template-rows: repeat(2, 46px);
+        gap: 6px;
+      }
+      .dpad-btn {
+        width: 56px;
+        height: 46px;
+      }
+      .controls-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Шапка приложения -->
+    <header class="header">
+      <div class="header-top">
+        <div class="title-group">
+          <div class="app-title">🐍 Змейка</div>
+          <div id="greeting" class="greeting">Telegram Mini App</div>
+        </div>
+        <button id="pauseBtn" class="icon-btn" type="button" disabled aria-label="Пауза">
+          <span id="pauseBtnIcon">⏸</span>
+          <span id="pauseBtnText">Пауза</span>
+        </button>
+      </div>
+
+      <!-- Счёт и Рекорд -->
+      <div class="scoreboard">
+        <div class="score-card">
+          <span class="score-label">Счёт</span>
+          <span id="scoreValue" class="score-value">0</span>
+        </div>
+        <div class="score-card">
+          <span class="score-label">Рекорд</span>
+          <span id="highScoreValue" class="score-value">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Игровое поле -->
+    <main class="board-wrapper">
+      <div id="canvasContainer" class="canvas-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Стартовое меню -->
+        <div id="startOverlay" class="overlay">
+          <div class="modal-card">
+            <div class="modal-title">Змейка</div>
+            <p class="modal-subtitle">Собирайте яблоки, растите и не врезайтесь в стены или собственный хвост.</p>
+
+            <div class="speed-section">
+              <div class="speed-label">Скорость</div>
+              <div class="speed-selector" role="group" aria-label="Выбор скорости">
+                <button type="button" class="speed-btn" data-speed="slow">Медленно</button>
+                <button type="button" class="speed-btn active" data-speed="normal">Нормально</button>
+                <button type="button" class="speed-btn" data-speed="fast">Быстро</button>
+              </div>
+            </div>
+
+            <button id="startBtn" class="primary-btn" type="button">Начать игру</button>
+          </div>
+        </div>
+
+        <!-- Меню паузы -->
+        <div id="pauseOverlay" class="overlay hidden">
+          <div class="modal-card">
+            <div class="modal-title">Пауза</div>
+            <p class="modal-subtitle">Игра приостановлена. Можно перевести дух.</p>
+            <button id="resumeBtn" class="primary-btn" type="button">Продолжить</button>
+            <button id="restartFromPauseBtn" class="secondary-btn" type="button">Начать заново</button>
+          </div>
+        </div>
+
+        <!-- Экран окончания игры -->
+        <div id="gameOverOverlay" class="overlay hidden">
+          <div class="modal-card">
+            <div class="modal-title">Игра окончена</div>
+            <div id="newRecordBadge" class="new-record-badge hidden">🏆 Новый рекорд!</div>
+
+            <div class="final-stats">
+              <div class="stat-item">
+                <span>Счёт</span>
+                <span id="finalScore">0</span>
+              </div>
+              <div class="stat-item">
+                <span>Рекорд</span>
+                <span id="finalHighScore">0</span>
+              </div>
+            </div>
+
+            <div class="speed-section">
+              <div class="speed-label">Скорость</div>
+              <div class="speed-selector" role="group" aria-label="Выбор скорости">
+                <button type="button" class="speed-btn" data-speed="slow">Медленно</button>
+                <button type="button" class="speed-btn active" data-speed="normal">Нормально</button>
+                <button type="button" class="speed-btn" data-speed="fast">Быстро</button>
+              </div>
+            </div>
+
+            <button id="playAgainBtn" class="primary-btn" type="button">Играть снова</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Сенсорные кнопки управления (D-pad) -->
+    <section class="controls" aria-label="Управление">
+      <div class="dpad">
+        <button class="dpad-btn dpad-up" data-dir="up" type="button" aria-label="Вверх">
+          <svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+        </button>
+        <button class="dpad-btn dpad-left" data-dir="left" type="button" aria-label="Влево">
+          <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button class="dpad-btn dpad-down" data-dir="down" type="button" aria-label="Вниз">
+          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <button class="dpad-btn dpad-right" data-dir="right" type="button" aria-label="Вправо">
+          <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="controls-hint">Свайпы по полю, кнопки или стрелки / WASD</div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================
+       * 1. Безопасная интеграция с Telegram Web App
+       * ========================================================= */
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+      function initTelegram() {
+        if (!tg) return;
+        try {
+          tg.ready();
+          tg.expand();
+
+          // Приветствие пользователя Telegram, если доступно имя
+          const firstName = tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+          const greetingEl = document.getElementById('greeting');
+          if (firstName && greetingEl) {
+            greetingEl.textContent = `Привет, ${firstName}!`;
+          }
+        } catch (err) {
+          // Игнорируем ошибки вне среды Telegram
+          console.warn('Telegram WebApp init warning:', err);
+        }
+      }
+
+      // Безопасный вызов HapticFeedback
+      function triggerHaptic(type) {
+        if (!tg || !tg.HapticFeedback) return;
+        try {
+          if (type === 'eat') {
+            tg.HapticFeedback.impactOccurred('light');
+          } else if (type === 'gameover') {
+            tg.HapticFeedback.notificationOccurred('error');
+          } else if (type === 'select') {
+            tg.HapticFeedback.selectionChanged();
+          }
+        } catch (err) {
+          // Безопасный фолбэк, если метод недоступен в текущей версии клиента
+        }
+      }
+
+      /* =========================================================
+       * 2. Константы и состояние игры
+       * ========================================================= */
+      const GRID_SIZE = 17; // 17x17 — оптимальный размер сетки для мобильных экранов
+      const STORAGE_KEY = 'tg_snake_high_score_v1';
+
+      const SPEEDS = {
+        slow: 165,
+        normal: 115,
+        fast: 75
+      };
+
+      const DIRECTIONS = {
+        up: { x: 0, y: -1 },
+        down: { x: 0, y: 1 },
+        left: { x: -1, y: 0 },
+        right: { x: 1, y: 0 }
+      };
+
+      // DOM-элементы
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasContainer = document.getElementById('canvasContainer');
+
+      const scoreValueEl = document.getElementById('scoreValue');
+      const highScoreValueEl = document.getElementById('highScoreValue');
+      const finalScoreEl = document.getElementById('finalScore');
+      const finalHighScoreEl = document.getElementById('finalHighScore');
+      const newRecordBadgeEl = document.getElementById('newRecordBadge');
+
+      const pauseBtn = document.getElementById('pauseBtn');
+      const pauseBtnIcon = document.getElementById('pauseBtnIcon');
+      const pauseBtnText = document.getElementById('pauseBtnText');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const pauseOverlay = document.getElementById('pauseOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+      const startBtn = document.getElementById('startBtn');
+      const resumeBtn = document.getElementById('resumeBtn');
+      const restartFromPauseBtn = document.getElementById('restartFromPauseBtn');
+      const playAgainBtn = document.getElementById('playAgainBtn');
+
+      const speedButtons = document.querySelectorAll('.speed-btn');
+      const dpadButtons = document.querySelectorAll('.dpad-btn');
+
+      // Игровое состояние
+      let currentSpeedKey = 'normal';
+      let stepInterval = SPEEDS[currentSpeedKey];
+
+      let snake = [];
+      let prevSnake = [];
+      let direction = DIRECTIONS.right;
+      let directionQueue = [];
+      let food = { x: 10, y: 8 };
+      let particles = [];
+
+      let score = 0;
+      let highScore = loadHighScore();
+      let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+
+      let lastTickTime = 0;
+      let boardPixelSize = 300;
+      let cellSize = boardPixelSize / GRID_SIZE;
+
+      /* =========================================================
+       * 3. Хранение рекорда
+       * ========================================================= */
+      function loadHighScore() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          const parsed = parseInt(saved, 10);
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      function saveHighScore(value) {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(value));
+        } catch (e) {
+          // Игнорируем, если localStorage недоступен
+        }
+      }
+
+      /* =========================================================
+       * 4. Адаптивный размер Canvas (Retina / High-DPI)
+       * ========================================================= */
+      function resizeCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const size = Math.max(200, Math.floor(Math.min(rect.width, rect.height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        boardPixelSize = size;
+        cellSize = boardPixelSize / GRID_SIZE;
+
+        canvas.style.width = `${size}px`;
+        canvas.style.height = `${size}px`;
+        canvas.width = Math.floor(size * dpr);
+        canvas.height = Math.floor(size * dpr);
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      /* =========================================================
+       * 5. Игровая логика
+       * ========================================================= */
+      function resetGame() {
+        const mid = Math.floor(GRID_SIZE / 2);
+        snake = [
+          { x: mid, y: mid },
+          { x: mid - 1, y: mid },
+          { x: mid - 2, y: mid }
+        ];
+        prevSnake = snake.map(seg => ({ ...seg }));
+        direction = DIRECTIONS.right;
+        directionQueue = [];
+        particles = [];
+        score = 0;
+        updateScoreUI();
+        spawnFood();
+      }
+
+      function spawnFood() {
+        const occupied = new Set(snake.map(s => `${s.x},${s.y}`));
+        const freeCells = [];
+        for (let x = 0; x < GRID_SIZE; x++) {
+          for (let y = 0; y < GRID_SIZE; y++) {
+            if (!occupied.has(`${x},${y}`)) {
+              freeCells.push({ x, y });
+            }
+          }
+        }
+        if (freeCells.length === 0) {
+          // Поле полностью заполнено — победа!
+          endGame();
+          return;
+        }
+        food = freeCells[Math.floor(Math.random() * freeCells.length)];
+      }
+
+      function spawnEatParticles(gridX, gridY) {
+        const cx = (gridX + 0.5) * cellSize;
+        const cy = (gridY + 0.5) * cellSize;
+        const colors = ['#f43f5e', '#fb7185', '#fde047', '#4ade80'];
+
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.4;
+          const speed = 1.2 + Math.random() * 2.4;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 2 + Math.random() * 2.5,
+            alpha: 1,
+            color: colors[i % colors.length]
+          });
+        }
+      }
+
+      function queueDirection(dirKey) {
+        const nextDir = DIRECTIONS[dirKey];
+        if (!nextDir) return;
+
+        // Определяем последнее запланированное направление
+        const lastScheduled = directionQueue.length > 0
+          ? directionQueue[directionQueue.length - 1]
+          : direction;
+
+        // Запрещаем разворот на 180 градусов и дублирование
+        if (lastScheduled.x + nextDir.x === 0 && lastScheduled.y + nextDir.y === 0) {
+          return;
+        }
+        if (lastScheduled.x === nextDir.x && lastScheduled.y === nextDir.y) {
+          return;
+        }
+
+        if (directionQueue.length < 2) {
+          directionQueue.push(nextDir);
+        }
+      }
+
+      function stepGame() {
+        prevSnake = snake.map(seg => ({ ...seg }));
+
+        if (directionQueue.length > 0) {
+          direction = directionQueue.shift();
+        }
+
+        const head = snake[0];
+        const newHead = {
+          x: head.x + direction.x,
+          y: head.y + direction.y
+        };
+
+        // Проверка столкновения со стенами
+        if (
+          newHead.x < 0 ||
+          newHead.x >= GRID_SIZE ||
+          newHead.y < 0 ||
+          newHead.y >= GRID_SIZE
+        ) {
+          endGame();
+          return;
+        }
+
+        const willEat = newHead.x === food.x && newHead.y === food.y;
+
+        // Проверка столкновения с телом (хвост освобождается, если не едим)
+        const bodyToCheck = willEat ? snake : snake.slice(0, -1);
+        for (let i = 0; i < bodyToCheck.length; i++) {
+          if (bodyToCheck[i].x === newHead.x && bodyToCheck[i].y === newHead.y) {
+            endGame();
+            return;
+          }
+        }
+
+        snake.unshift(newHead);
+
+        if (willEat) {
+          score += 1;
+          triggerHaptic('eat');
+          spawnEatParticles(food.x, food.y);
+
+          if (score > highScore) {
+            highScore = score;
+            saveHighScore(highScore);
+          }
+          updateScoreUI();
+          spawnFood();
+        } else {
+          snake.pop();
+        }
+      }
+
+      /* =========================================================
+       * 6. Управление состояниями UI
+       * ========================================================= */
+      function updateScoreUI() {
+        scoreValueEl.textContent = String(score);
+        highScoreValueEl.textContent = String(highScore);
+      }
+
+      function setSpeed(speedKey) {
+        if (!SPEEDS[speedKey]) return;
+        currentSpeedKey = speedKey;
+        stepInterval = SPEEDS[speedKey];
+        speedButtons.forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.speed === speedKey);
+        });
+      }
+
+      function startGame() {
+        triggerHaptic('select');
+        resetGame();
+        gameState = 'playing';
+        lastTickTime = performance.now();
+
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+
+        pauseBtn.disabled = false;
+        pauseBtnIcon.textContent = '⏸';
+        pauseBtnText.textContent = 'Пауза';
+      }
+
+      function togglePause() {
+        if (gameState === 'playing') {
+          triggerHaptic('select');
+          gameState = 'paused';
+          pauseOverlay.classList.remove('hidden');
+          pauseBtnIcon.textContent = '▶';
+          pauseBtnText.textContent = 'Играть';
+        } else if (gameState === 'paused') {
+          triggerHaptic('select');
+          gameState = 'playing';
+          lastTickTime = performance.now();
+          pauseOverlay.classList.add('hidden');
+          pauseBtnIcon.textContent = '⏸';
+          pauseBtnText.textContent = 'Пауза';
+        }
+      }
+
+      function endGame() {
+        triggerHaptic('gameover');
+        const isNewRecord = score > 0 && score >= highScore;
+        gameState = 'gameover';
+        pauseBtn.disabled = true;
+
+        finalScoreEl.textContent = String(score);
+        finalHighScoreEl.textContent = String(highScore);
+        newRecordBadgeEl.classList.toggle('hidden', !isNewRecord);
+
+        gameOverOverlay.classList.remove('hidden');
+      }
+
+      /* =========================================================
+       * 7. Отрисовка (Canvas + плавная интерполяция)
+       * ========================================================= */
+      function drawRoundedRect(x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function render(now) {
+        // Очистка поля
+        ctx.clearRect(0, 0, boardPixelSize, boardPixelSize);
+
+        // Аккуратная сетка
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < GRID_SIZE; i++) {
+          const pos = Math.round(i * cellSize) + 0.5;
+          ctx.beginPath();
+          ctx.moveTo(pos, 0);
+          ctx.lineTo(pos, boardPixelSize);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(0, pos);
+          ctx.lineTo(boardPixelSize, pos);
+          ctx.stroke();
+        }
+
+        // Отрисовка еды (пульсирующее яблоко/энергия)
+        const pulse = 1 + Math.sin(now * 0.007) * 0.09;
+        const foodCx = (food.x + 0.5) * cellSize;
+        const foodCy = (food.y + 0.5) * cellSize;
+        const foodRadius = cellSize * 0.36 * pulse;
+
+        // Свечение еды
+        const glow = ctx.createRadialGradient(foodCx, foodCy, foodRadius * 0.2, foodCx, foodCy, foodRadius * 1.9);
+        glow.addColorStop(0, 'rgba(244, 63, 94, 0.55)');
+        glow.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(foodCx, foodCy, foodRadius * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Само яблоко
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(foodCx, foodCy, foodRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Блик на яблоке
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.beginPath();
+        ctx.arc(foodCx - foodRadius * 0.3, foodCy - foodRadius * 0.3, foodRadius * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Листик сверху
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.ellipse(
+          foodCx + foodRadius * 0.15,
+          foodCy - foodRadius * 0.95,
+          foodRadius * 0.32,
+          foodRadius * 0.16,
+          -0.45,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+
+        // Коэффициент плавной интерполяции между шагами
+        let alpha = 1;
+        if (gameState === 'playing') {
+          alpha = Math.min(1, Math.max(0, (now - lastTickTime) / stepInterval));
+        }
+
+        // Отрисовка змейки (с хвоста к голове)
+        const padding = Math.max(1.5, cellSize * 0.08);
+        for (let i = snake.length - 1; i >= 0; i--) {
+          const curr = snake[i];
+          const prev = prevSnake[i] || curr;
+
+          const interpX = prev.x + (curr.x - prev.x) * alpha;
+          const interpY = prev.y + (curr.y - prev.y) * alpha;
+
+          const x = interpX * cellSize + padding;
+          const y = interpY * cellSize + padding;
+          const size = cellSize - padding * 2;
+          const isHead = i === 0;
+
+          // Градиент цвета от головы к хвосту
+          const ratio = snake.length > 1 ? i / (snake.length - 1) : 0;
+          const lightness = Math.round(52 - ratio * 16);
+          ctx.fillStyle = isHead ? '#4ade80' : `hsl(142, 70%, ${lightness}%)`;
+
+          drawRoundedRect(x, y, size, size, isHead ? size * 0.38 : size * 0.3);
+          ctx.fill();
+
+          // Глаза на голове
+          if (isHead) {
+            const eyeRadius = Math.max(1.8, size * 0.12);
+            const cx = x + size / 2;
+            const cy = y + size / 2;
+            const forwardOffset = size * 0.18;
+            const sideOffset = size * 0.2;
+
+            let e1x, e1y, e2x, e2y;
+            if (direction.x === 1) { // Вправо
+              e1x = cx + forwardOffset; e1y = cy - sideOffset;
+              e2x = cx + forwardOffset; e2y = cy + sideOffset;
+            } else if (direction.x === -1) { // Влево
+              e1x = cx - forwardOffset; e1y = cy - sideOffset;
+              e2x = cx - forwardOffset; e2y = cy + sideOffset;
+            } else if (direction.y === -1) { // Вверх
+              e1x = cx - sideOffset; e1y = cy - forwardOffset;
+              e2x = cx + sideOffset; e2y = cy - forwardOffset;
+            } else { // Вниз
+              e1x = cx - sideOffset; e1y = cy + forwardOffset;
+              e2x = cx + sideOffset; e2y = cy + forwardOffset;
+            }
+
+            // Белки глаз
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(e1x, e1y, eyeRadius * 1.25, 0, Math.PI * 2);
+            ctx.arc(e2x, e2y, eyeRadius * 1.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Зрачки
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(e1x + direction.x * 1.1, e1y + direction.y * 1.1, eyeRadius * 0.65, 0, Math.PI * 2);
+            ctx.arc(e2x + direction.x * 1.1, e2y + direction.y * 1.1, eyeRadius * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Частицы при поедании
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.alpha -= 0.035;
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================
+       * 8. Главный игровой цикл (requestAnimationFrame)
+       * ========================================================= */
+      function gameLoop(now) {
+        if (gameState === 'playing') {
+          if (now - lastTickTime >= stepInterval) {
+            lastTickTime = now;
+            stepGame();
+          }
+        }
+        render(now);
+        requestAnimationFrame(gameLoop);
+      }
+
+      /* =========================================================
+       * 9. Обработчики событий (Клавиатура, Свайпы, D-pad, Кнопки)
+       * ========================================================= */
+      // Кнопки интерфейса
+      startBtn.addEventListener('click', startGame);
+      playAgainBtn.addEventListener('click', startGame);
+      pauseBtn.addEventListener('click', togglePause);
+      resumeBtn.addEventListener('click', togglePause);
+      restartFromPauseBtn.addEventListener('click', startGame);
+
+      speedButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          triggerHaptic('select');
+          setSpeed(btn.dataset.speed);
+        });
+      });
+
+      // Сенсорная крестовина (D-pad)
+      dpadButtons.forEach(btn => {
+        const dir = btn.dataset.dir;
+        const handlePress = (e) => {
+          e.preventDefault();
+          btn.classList.add('pressed');
+          if (gameState === 'playing') {
+            queueDirection(dir);
+          }
+        };
+        const handleRelease = () => btn.classList.remove('pressed');
+
+        btn.addEventListener('pointerdown', handlePress);
+        btn.addEventListener('pointerup', handleRelease);
+        btn.addEventListener('pointerleave', handleRelease);
+        btn.addEventListener('pointercancel', handleRelease);
+      });
+
+      // Клавиатура (Стрелки, WASD, Пробел/Escape для паузы)
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+
+        if (key === ' ' || key === 'escape') {
+          if (gameState === 'playing' || gameState === 'paused') {
+            e.preventDefault();
+            togglePause();
+          }
+          return;
+        }
+
+        if (key === 'enter' && (gameState === 'menu' || gameState === 'gameover')) {
+          e.preventDefault();
+          startGame();
+          return;
+        }
+
+        if (gameState !== 'playing') return;
+
+        if (key === 'arrowup' || key === 'w' || key === 'ц') {
+          e.preventDefault();
+          queueDirection('up');
+        } else if (key === 'arrowdown' || key === 's' || key === 'ы') {
+          e.preventDefault();
+          queueDirection('down');
+        } else if (key === 'arrowleft' || key === 'a' || key === 'ф') {
+          e.preventDefault();
+          queueDirection('left');
+        } else if (key === 'arrowright' || key === 'd' || key === 'в') {
+          e.preventDefault();
+          queueDirection('right');
+        }
+      });
+
+      // Свайпы по игровому полю
+      let touchStartX = 0;
+      let touchStartY = 0;
+      const SWIPE_THRESHOLD = 22;
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 0) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (gameState !== 'playing' || e.touches.length === 0) return;
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+
+        if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) {
+          return;
+        }
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+          queueDirection(dx > 0 ? 'right' : 'left');
+        } else {
+          queueDirection(dy > 0 ? 'down' : 'up');
+        }
+
+        // Обновляем точку отсчёта, чтобы можно было делать непрерывные свайпы
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      // Адаптация при изменении размера окна
+      window.addEventListener('resize', resizeCanvas);
+
+      /* =========================================================
+       * 10. Запуск приложения
+       * ========================================================= */
+      window.onload = function () {
+        initTelegram();
+        updateScoreUI();
+        resetGame();
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
